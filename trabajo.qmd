@@ -30,7 +30,7 @@ Mi análisis es descriptivo: quiero ver qué dicen los datos, pero no intento ex
 
 ## Datos
 
-Utilizo tres tablas de Eurostat, descargadas el 19 de diciembre de 2026:
+Utilizo tres tablas de Eurostat:
 
 - [`tour_occ_nin2m`](https://ec.europa.eu/eurostat/databrowser/view/tour_occ_nin2m/default/table): pernoctaciones por mes, región y país de residencia del visitante, de 2020 a 2025 [@eurostat_mensual].
 - [`tgs00111`](https://ec.europa.eu/eurostat/databrowser/view/tgs00111/default/table): pernoctaciones anuales. Incluyo 2019 como referencia anterior a la pandemia [@eurostat_anual].
