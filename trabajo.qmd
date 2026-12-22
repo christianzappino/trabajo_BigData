@@ -1,0 +1,353 @@
+---
+title: "Estacionalidad turística en Cerdeña y Baleares: un análisis comparativo (2020-2025)"
+description: "Evolución, concentración mensual y procedencia del turismo en dos regiones del Mediterráneo"
+author:
+  - name: Christian Zappino
+    affiliation: Universitat de València
+date: 2026-12-22
+title-block-banner: true
+toc-location: left
+bibliography: referencias.bib
+---
+
+## Resumen
+
+En este trabajo comparo la actividad turística de Cerdeña, mi región, y de Baleares entre 2020 y 2025, con datos de Eurostat sobre pernoctaciones y población. Lo que más me interesa no es solo cuántas noches se registran, sino cómo se reparten a lo largo del año. En 2024, Cerdeña concentró el 45,7 % de sus pernoctaciones en los dos meses de mayor actividad, frente al 35,8 % de Baleares. En 2025 la diferencia se mantiene (47,0 % y 35,9 %), aunque los datos de Cerdeña de ese año no son totalmente comparables con los anteriores, porque Italia amplió la cobertura a algunos alquileres turísticos de corta duración. En cambio, Baleares tiene una intensidad turística mucho mayor y más visitantes internacionales. Mi conclusión es que tener más turismo no significa necesariamente tenerlo más concentrado en verano.
+
+## Introducción
+
+Soy de Cerdeña, y para una isla como la mía el turismo es una parte muy importante de la economía. Pero el turismo no llega igual todos los meses: cuando se concentra en pocas semanas, en verano los servicios y las infraestructuras tienen muchísima demanda y el resto del año mucha menos. Por eso me parece interesante estudiar la estacionalidad, que es un tema importante para las economías que dependen del turismo [@eurostat_estacionalidad].
+
+Para comparar Cerdeña he elegido Baleares, porque las dos son islas del Mediterráneo con turismo de sol y playa, y además ahora vivo en España. No son dos regiones idénticas: sus dimensiones, su oferta turística y sus mercados de origen son diferentes. Precisamente por eso me interesa comparar no solo el volumen del turismo, sino también cómo se reparte. Para evitar que el tamaño del sector domine la comparación, utilizaré porcentajes y pernoctaciones por habitante.
+
+Las preguntas que quiero responder son:
+
+1. ¿Cómo ha evolucionado el número de pernoctaciones en ambas regiones desde antes de la pandemia?
+2. ¿En cuál de las dos regiones se concentra más el turismo durante el año? ¿Ha cambiado esta concentración desde 2020?
+3. ¿Qué diferencias existen en el peso del turismo internacional y en la intensidad turística de las dos regiones?
+
+Mi análisis es descriptivo: quiero ver qué dicen los datos, pero no intento explicar las causas de las diferencias entre las dos regiones.
+
+## Datos
+
+Utilizo tres tablas de Eurostat, descargadas el 19 de diciembre de 2026:
+
+- [`tour_occ_nin2m`](https://ec.europa.eu/eurostat/databrowser/view/tour_occ_nin2m/default/table): pernoctaciones por mes, región y país de residencia del visitante, de 2020 a 2025 [@eurostat_mensual].
+- [`tgs00111`](https://ec.europa.eu/eurostat/databrowser/view/tgs00111/default/table): pernoctaciones anuales. Incluyo 2019 como referencia anterior a la pandemia [@eurostat_anual].
+- [`demo_r_d2jan`](https://ec.europa.eu/eurostat/databrowser/view/demo_r_d2jan/default/table): población residente a 1 de enero de cada año, de 2020 a 2025 [@eurostat_poblacion].
+
+Las dos regiones las identifico con sus códigos NUTS 2: `ITG2` (Cerdeña) y `ES53` (Illes Balears). Los datos turísticos recogen las noches en hoteles, otros alojamientos de corta estancia y campings (`I551-I553`). Es importante tener claro qué mido: una pernoctación es una noche de una persona en un alojamiento, no un turista distinto. Por ejemplo, una persona que pasa cinco noches genera cinco pernoctaciones.
+
+El fichero mensual contiene una fila por región, año, mes y categoría de residencia (`DOM` para residentes en el propio país, `FOR` para residentes en el extranjero y `TOTAL` para ambos). También incluye una fila de total anual por cada categoría, identificada con `month == "TOTAL"`. La tabla anual tiene una fila por región, año y categoría de residencia, y la de población, una por región y año. Todos los recuentos se expresan en número de noches o personas, según el fichero.
+
+*Nota sobre los datos:* a partir de 2025, Italia amplía la cobertura a algunos alquileres turísticos de corta duración. Lo tengo en cuenta cuando comparo las cifras de Cerdeña de 2025 con las de años anteriores [@eurostat_resultados; @regione_sardegna].
+
+### Carga y preparación de los datos
+
+```{r}
+#| label: cargar-datos
+# cargo tidyverse para trabajar con los datos y hacer los gráficos.
+library(tidyverse)
+
+# cargo las copias de Eurostat guardadas en la carpeta datos.
+# así no tengo que volver a descargar los datos cada vez que hago Render.
+mensual <- read_csv("./datos/eurostat_turismo_mensual.csv")
+anual <- read_csv("./datos/eurostat_turismo_anual.csv")
+poblacion <- read_csv("./datos/eurostat_poblacion.csv")
+```
+
+He guardado los ficheros en el proyecto para no tener que conectarme a Eurostat cada vez que renderizo la web. Los descargué de la API de Eurostat con el script `datos/00_descargar_datos.R`, que sirve también para repetir la descarga.
+
+```{r}
+#| label: limpiar-datos
+
+# me quedo con el total de residentes y no residentes, y quito el total anual
+# porque ya está incluido en la suma de los doce meses.
+# con fct_recode() cambio los códigos M01-M12 por los nombres de los meses.
+# como los códigos ya están en orden, los meses salen de enero a diciembre.
+df_meses <- mensual |>
+  filter(month != "TOTAL", c_resid == "TOTAL") |>
+  mutate(region = if_else(geo == "ITG2", "Cerdeña", "Baleares"),
+         mes = fct_recode(month,
+                          "Ene" = "M01", "Feb" = "M02", "Mar" = "M03",
+                          "Abr" = "M04", "May" = "M05", "Jun" = "M06",
+                          "Jul" = "M07", "Ago" = "M08", "Sep" = "M09",
+                          "Oct" = "M10", "Nov" = "M11", "Dic" = "M12")) |>
+  select(geo, region, year, mes, noches)
+
+# compruebo que hay 12 meses para cada región y año.
+# si faltara algún mes, el porcentaje anual no sería comparable.
+df_meses |>
+  count(region, year)
+
+# compruebo si hay NA en las pernoctaciones. si sale 0, no falta ningún dato.
+sum(is.na(df_meses$noches))
+
+# uso los mismos colores para las regiones en todo el trabajo
+colores <- c("Cerdeña" = "#167C80", "Baleares" = "#D07B32")
+```
+
+Con esta comprobación veo que tengo los doce meses de cada año para las dos regiones, y que no falta ningún dato. He quitado los totales anuales del fichero mensual para no contar las mismas noches dos veces.
+
+## Resultados
+
+### 1. Evolución de las pernoctaciones
+
+Lo primero que quería ver es cómo se han recuperado las dos regiones después de la pandemia. Para ello comparo cada región con su propio nivel de 2019, con un índice donde 2019 vale 100. Un valor de 110 significa que las pernoctaciones registradas son un 10 % superiores a las de 2019. De esta forma puedo comparar la evolución aunque Baleares tenga muchas más pernoctaciones en términos absolutos.
+
+```{r}
+#| label: fig-evolucion
+#| fig-cap: "Evolución de las pernoctaciones registradas (2019 = 100)"
+#| fig-width: 8
+#| fig-height: 4.7
+
+# calculo un índice con base 2019 para comparar la evolución.
+# ordeno primero los años para que first(noches) corresponda a 2019.
+# cada región parte de su propio valor: 100 en 2019.
+df_evolucion <- anual |>
+  filter(c_resid == "TOTAL") |>
+  mutate(region = if_else(geo == "ITG2", "Cerdeña", "Baleares")) |>
+  arrange(region, year) |>
+  group_by(region) |>
+  mutate(indice = noches / first(noches) * 100) |>
+  ungroup()
+
+# las líneas permiten seguir la evolución de cada región.
+# la línea horizontal marca el nivel de 2019.
+df_evolucion |>
+  ggplot(aes(x = year, y = indice, color = region)) +
+  geom_hline(yintercept = 100, color = "grey65", linetype = "dashed") +
+  geom_line(linewidth = 1.1) +
+  geom_point(size = 2.5) +
+  scale_color_manual(values = colores) +
+  scale_x_continuous(breaks = 2019:2025) +
+  labs(title = "La recuperación del turismo tras 2020",
+       x = NULL, y = "Índice (2019 = 100)", color = NULL,
+       caption = "Fuente: Eurostat (tgs00111). Nota: ver cobertura de 2025 en Datos.") +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+En 2020 las dos regiones sufrieron una caída muy fuerte, pero en Baleares fue mucho mayor: pasó a registrar cerca del 11 % de las noches de 2019, frente al 42 % de Cerdeña. En 2024 ambas habían superado su nivel de referencia. El índice de Cerdeña fue de 103 y el de Baleares de 108. En 2025 Cerdeña registra un índice de 143 y Baleares de 107. El salto de Cerdeña en 2025 (un 39 % más de noches que en 2024) hay que leerlo con cuidado: coincide con la ampliación de la cobertura de los datos italianos, así que no se puede atribuir solo a un aumento del turismo. Por eso, en el resto del trabajo tomo 2024 como año principal de comparación y uso 2025 como referencia adicional.
+
+### 2. ¿Cómo se distribuye el turismo a lo largo del año?
+
+Esta es la pregunta que más me interesa. Para comparar la estacionalidad, calculo el porcentaje que representa cada mes sobre todas las pernoctaciones de ese mismo año y región. Así, la suma de los doce porcentajes es 100 para cada región y año.
+
+```{r}
+#| label: fig-distribucion
+#| fig-cap: "Distribución mensual de las pernoctaciones en 2024 y 2025 (% del total anual)"
+#| fig-width: 8
+#| fig-height: 7
+
+# calculo el peso de cada mes dentro de su región y año.
+# con mutate() mantengo los 12 meses y añado el total anual a cada fila.
+# uso porcentajes porque Baleares tiene muchas más pernoctaciones que Cerdeña.
+df_porcentaje <- df_meses |>
+  group_by(geo, region, year) |>
+  mutate(total_anual = sum(noches),
+         porcentaje = noches / total_anual * 100) |>
+  ungroup()
+
+# comparo los meses de los dos últimos años.
+# las barras van una al lado de otra y facet_wrap() separa los años.
+df_porcentaje |>
+  filter(year %in% c(2024, 2025)) |>
+  ggplot(aes(x = mes, y = porcentaje, fill = region)) +
+  geom_col(position = "dodge") +
+  facet_wrap(~ year, ncol = 1) +
+  scale_fill_manual(values = colores) +
+  scale_y_continuous(labels = scales::label_percent(scale = 1)) +
+  labs(title = "El verano pesa más en Cerdeña",
+       x = NULL, y = "% del total anual", fill = NULL,
+       caption = "Fuente: Eurostat (tour_occ_nin2m). Elaboración propia.") +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+En el gráfico se ve que las dos regiones reciben la mayor parte del turismo en verano, y que 2024 y 2025 se parecen bastante. Pero Cerdeña concentra muchas más noches en julio y agosto. En Baleares, mayo y octubre representan una parte mayor de las pernoctaciones anuales. Esto no quiere decir que el turismo en Baleares no sea estacional, sino que allí la temporada es más larga.
+
+### 3. Evolución de la estacionalidad
+
+Para medir la concentración con un solo número, uso el mismo criterio que Eurostat: el peso de los dos meses con más pernoctaciones sobre el total del año [@eurostat_estacionalidad]. Un porcentaje más alto señala que la actividad se concentra más en esos dos meses.
+
+```{r}
+#| label: fig-estacionalidad
+#| fig-cap: "Peso de los dos meses con más pernoctaciones (2020-2025)"
+#| fig-width: 8
+#| fig-height: 4.7
+
+# para cada región y año, selecciono los dos meses con más noches.
+# ordeno de mayor a menor, me quedo con las dos primeras filas
+# y sumo sus porcentajes para obtener un solo dato por región y año.
+df_estacionalidad <- df_porcentaje |>
+  group_by(geo, region, year) |>
+  arrange(desc(noches)) |>
+  slice(1:2) |>
+  summarise(estacionalidad = sum(porcentaje)) |>
+  ungroup()
+
+# ahora puedo ver si el turismo se concentra más o menos con el paso del tiempo.
+df_estacionalidad |>
+  ggplot(aes(x = year, y = estacionalidad, color = region)) +
+  geom_line(linewidth = 1.1) +
+  geom_point(size = 2.5) +
+  scale_color_manual(values = colores) +
+  scale_x_continuous(breaks = 2020:2025) +
+  scale_y_continuous(limits = c(0, 75), labels = scales::label_percent(scale = 1)) +
+  labs(title = "Tras la pandemia, la concentración vuelve a niveles más bajos",
+       x = NULL, y = "% en los dos meses principales", color = NULL,
+       caption = "Fuente: Eurostat (tour_occ_nin2m). Elaboración propia.") +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+En 2020 el porcentaje superaba el 65 % en ambas regiones, pero 2020 fue un año excepcional por la pandemia: con los viajes limitados, casi todo el turismo se concentró en verano. Por eso la bajada posterior refleja sobre todo la vuelta a la normalidad. Desde 2022 los cambios son pequeños: en Baleares el porcentaje pasa del 38,8 % al 35,8 % en 2024, y en Cerdeña del 50,6 % al 45,7 %.
+
+En 2024, los dos meses de mayor actividad (julio y agosto en ambos casos) suponían el 45,7 % de las noches en Cerdeña y el 35,8 % en Baleares: una diferencia de casi 10 puntos porcentuales. En 2025, los porcentajes son del 47,0 % y del 35,9 %, respectivamente. La diferencia se mantiene, aunque el dato de Cerdeña de 2025 está afectado por el cambio de cobertura.
+
+### 4. Turismo nacional e internacional
+
+Otra diferencia que quería comprobar es de dónde vienen los visitantes. En el siguiente gráfico comparo el peso de las pernoctaciones según el país de residencia. Nacional significa que el visitante reside en Italia si viaja a Cerdeña, o en España si viaja a Baleares; no hace referencia a su nacionalidad.
+
+```{r}
+#| label: fig-procedencia
+#| fig-cap: "Composición de las pernoctaciones por país de residencia en 2024 y 2025"
+#| fig-width: 8
+#| fig-height: 4.6
+
+# me quedo con los totales anuales del mismo fichero mensual
+# quito TOTAL de c_resid para no duplicar las noches.
+# DOM y FOR se refieren al país de residencia, no a la nacionalidad.
+# calculo el porcentaje de cada origen sobre el total de su región y año.
+df_origen <- mensual |>
+  filter(month == "TOTAL", c_resid %in% c("DOM", "FOR")) |>
+  mutate(region = if_else(geo == "ITG2", "Cerdeña", "Baleares"),
+         origen = if_else(c_resid == "DOM", "Nacional", "Internacional")) |>
+  group_by(geo, region, year) |>
+  mutate(porcentaje = noches / sum(noches) * 100) |>
+  ungroup()
+
+# apilo las dos categorías porque juntas representan el 100 % de las noches.
+df_origen |>
+  filter(year %in% c(2024, 2025)) |>
+  ggplot(aes(x = region, y = porcentaje, fill = origen)) +
+  geom_col() +
+  facet_wrap(~ year) +
+  scale_fill_manual(values = c("Nacional" = "#B7C7CA", "Internacional" = "#375D75")) +
+  scale_y_continuous(breaks = seq(0, 100, 25), labels = scales::label_percent(scale = 1)) +
+  labs(title = "Mayor peso del turismo internacional en Baleares",
+       x = NULL, y = "% del total anual", fill = NULL,
+       caption = "Fuente: Eurostat (tour_occ_nin2m). Elaboración propia.") +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+En Baleares, aproximadamente nueve de cada diez pernoctaciones corresponden a visitantes que residen fuera de España. En Cerdeña el peso del turismo internacional era del 51,1 % en 2024, y el dato registrado para 2025 se acerca al 56 %, aunque este último también puede estar influido por el cambio de cobertura. Por tanto, en Cerdeña el turismo italiano pesa mucho más.
+
+### 5. Intensidad turística y comparación final
+
+Por último, quería comparar cuánto turismo recibe cada región en relación con su población. Para ello calculo las pernoctaciones anuales por habitante. Una cifra de 60 indica que durante el año se registran 60 pernoctaciones turísticas por cada residente; no significa que cada residente reciba personalmente ese número de visitantes.
+
+```{r}
+#| label: unir-datos
+
+# calculo el total de noches de cada región y año.
+# summarise() me deja una fila por grupo, en lugar de doce.
+df_totales <- df_porcentaje |>
+  group_by(geo, region, year) |>
+  summarise(noches = sum(noches)) |>
+  ungroup()
+
+# sumo los porcentajes de junio a septiembre para medir el peso del verano.
+df_verano <- df_porcentaje |>
+  filter(mes %in% c("Jun", "Jul", "Ago", "Sep")) |>
+  group_by(geo, year) |>
+  summarise(verano = sum(porcentaje)) |>
+  ungroup()
+
+# me quedo con el peso del turismo internacional.
+# no necesito la parte nacional porque es el porcentaje restante.
+df_internacional <- df_origen |>
+  filter(origen == "Internacional") |>
+  select(geo, year, internacional = porcentaje)
+
+# junto las tablas por región (geo) y año (year).
+# necesito las dos variables para no mezclar los datos de años distintos.
+# con left_join() mantengo las filas de df_totales y añado las demás variables.
+# divido las noches entre la población para comparar regiones de distinto tamaño.
+df_final <- df_totales |>
+  left_join(poblacion, by = c("geo", "year")) |>
+  left_join(df_estacionalidad |> select(geo, year, estacionalidad),
+            by = c("geo", "year")) |>
+  left_join(df_verano, by = c("geo", "year")) |>
+  left_join(df_internacional, by = c("geo", "year")) |>
+  mutate(noches_habitante = noches / poblacion)
+
+# compruebo que el join no ha cambiado el número de filas (tiene que ser 12)
+# y que no falta la población de ningún año.
+nrow(df_final)
+sum(is.na(df_final$poblacion))
+```
+
+La tabla final tiene doce filas, una por región y año, como antes de unir los datos, y no falta ningún dato de población. Así compruebo que el `left_join()` ha funcionado bien.
+
+```{r}
+#| label: fig-intensidad
+#| fig-cap: "Pernoctaciones anuales por habitante"
+#| fig-width: 8
+#| fig-height: 4.5
+
+# comparo las regiones teniendo en cuenta sus habitantes.
+# uso barras porque quiero comparar el valor de cada región en cada año.
+df_final |>
+  filter(year %in% c(2024, 2025)) |>
+  ggplot(aes(x = region, y = noches_habitante, fill = region)) +
+  geom_col() +
+  facet_wrap(~ year) +
+  scale_fill_manual(values = colores) +
+  labs(title = "La intensidad turística es mayor en Baleares",
+       x = NULL, y = "Noches por habitante", fill = NULL,
+       caption = "Fuente: Eurostat (tour_occ_nin2m y demo_r_d2jan).") +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+```{r}
+#| label: tbl-comparacion
+#| tbl-cap: "Comparación de los principales indicadores turísticos. Fuente: Eurostat (tour_occ_nin2m y demo_r_d2jan)."
+
+# selecciono los dos últimos años y preparo la tabla de resultados.
+# con select() ordeno y cambio los nombres de las columnas.
+# gt() presenta la tabla y fmt_number() controla los decimales.
+# las pernoctaciones y la población son recuentos, por eso van sin decimales.
+df_final |>
+  filter(year %in% c(2024, 2025)) |>
+  arrange(year, region) |>
+  select(Año = year, Región = region, Pernoctaciones = noches,
+         Población = poblacion, `Noches/hab.` = noches_habitante,
+         `Top 2 meses (%)` = estacionalidad, `Jun.-sep. (%)` = verano,
+         `Internac. (%)` = internacional) |>
+  gt::gt() |>
+  gt::fmt_number(3:4, decimals = 0, sep_mark = ".", dec_mark = ",") |>
+  gt::fmt_number(5:8, decimals = 1, sep_mark = ".", dec_mark = ",") |>
+  gt::opt_stylize(style = 2)
+```
+
+En 2024, Baleares registró alrededor de 60 pernoctaciones por habitante, frente a unas 10 en Cerdeña. En 2025, las cifras registradas son de unas 59 y 14, respectivamente; la subida de Cerdeña se debe en parte a la mayor cobertura de los datos. Es decir, aunque tenga en cuenta el tamaño de la población, en Baleares el turismo tiene un peso muchísimo mayor.
+
+Sin embargo, en Cerdeña el verano pesa más. La tabla lo confirma también con una definición más amplia del verano: en 2024, de junio a septiembre se registró el 77,9 % de las noches de Cerdeña, frente al 66,1 % en Baleares. Para mí este es el resultado más interesante: intensidad y estacionalidad son dos cosas distintas.
+
+## Conclusiones
+
+Cerdeña y Baleares tienen un turismo sobre todo de verano, pero los datos muestran que las noches se reparten de forma diferente. En 2024, Cerdeña tiene una temporada más concentrada en julio y agosto, mientras que Baleares presenta una mayor intensidad turística y un mercado más orientado hacia visitantes internacionales. Los datos de 2025 apuntan en la misma dirección, aunque los de Cerdeña deben compararse con prudencia por el cambio de cobertura. Después del año excepcional de 2020, la concentración en los dos meses principales ha vuelto a niveles más bajos, pero la estacionalidad no ha desaparecido.
+
+Usar porcentajes y pernoctaciones por habitante me ha permitido comparar dos regiones de tamaño muy distinto sin confundir el volumen del turismo con su concentración. Mi análisis también tiene límites: las pernoctaciones no recogen a todos los visitantes ni miden por sí solas el impacto económico.
+
+## Bibliografía
+
+::: {#refs}
+:::
+
+
+**Uso de inteligencia artificial:** Se ha utilizado Claude como apoyo en la búsqueda de fuentes y la revisión final del trabajo.

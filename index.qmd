@@ -1,0 +1,35 @@
+---
+title: "Cerdeña y Baleares"
+subtitle: "Estacionalidad turística en dos regiones del Mediterráneo (2020-2025)"
+toc: false
+code-tools: false
+title-block-banner: true
+---
+
+:::: {.columns}
+
+::: {.column width="48%"}
+![Cerdeña · La Pelosa, Stintino](imagenes/cerdena.jpg){width="100%"}
+:::
+
+::: {.column width="48%"}
+![Baleares · Cala de Sant Vicenç, Mallorca](imagenes/baleares.jpg){width="100%"}
+:::
+
+::::
+
+[Fotografías: Antonello Masala y Tobias Luksch (Wikimedia Commons).]{.fuente}
+
+## ¿Dos formas de hacer turismo?
+
+Soy **Christian Zappino**, estudiante Erasmus en la Universitat de València.
+
+En el trabajo analizo el volumen de pernoctaciones, su distribución a lo largo del año, la procedencia de los visitantes y la intensidad turística. Para ello utilizo datos regionales de Eurostat.
+
+[**Leer el trabajo completo →**](trabajo.qmd)
+
+Trabajo individual de la asignatura *Programación y manejo de datos en la era del Big Data* · Universitat de València · Curso 2026-2027.
+
+[Web de la asignatura](https://perezp44.github.io/intro-ds-26-27-web/) · [Otros trabajos del curso](https://perezp44.github.io/intro-ds-26-27-web/05-trabajos-estudiantes.html)
+
+[Créditos de las fotografías: La Pelosa, Antonello Masala](https://commons.wikimedia.org/wiki/File:Spiaggia_della_Pelosa.jpg) ([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)); [Cala de Sant Vicenç, Tobias Luksch](https://commons.wikimedia.org/wiki/File:Mallorca_-_Cala_de_Sant_Vicenc_-_panoramio.jpg) ([CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)).
